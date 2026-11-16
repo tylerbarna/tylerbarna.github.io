@@ -16,14 +16,14 @@ projects:
   stars: 226
   forks: 61
   language: TypeScript
-  updated: '2026-11-09'
+  updated: '2026-11-13'
 - name: NMMA
   repo: nuclear-multimessenger-astronomy/nmma
   role: Developer, real-time light-curve fitting
   description: Python library for probing nuclear physics and cosmology with multi-messenger
     observations of neutron-star mergers.
   paper: https://doi.org/10.1038/s41467-023-43932-6
-  stars: 48
+  stars: 49
   forks: 76
   language: Python
   updated: '2026-11-09'
@@ -53,7 +53,7 @@ projects:
   stars: 0
   forks: 0
   language: Jupyter Notebook
-  updated: '2026-09-12'
+  updated: '2026-11-11'
 - name: kn-rates
   repo: tylerbarna/kn-rates
   role: Author
@@ -61,13 +61,13 @@ projects:
   stars: 0
   forks: 0
   language: Jupyter Notebook
-  updated: '2026-11-11'
+  updated: '2026-11-12'
 - name: SkyPortal
   repo: skyportal/skyportal
   role: Contributor
   description: Collaborative web platform for time-domain astronomy used by ZTF and
     other surveys.
-  stars: 134
-  forks: 110
+  stars: 135
+  forks: 111
   language: Python
-  updated: '2026-11-10'
+  updated: '2026-11-16'

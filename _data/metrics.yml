@@ -1,17 +1,18 @@
-total_citations: 353
-refereed_citations: 280
+total_citations: 352
+refereed_citations: 286
 h_index: 9
 g_index: 15
 i10_index: 8
-total_reads: 5028
+total_reads: 5048
 citations_by_year:
   2020: 1
-  2021: 2
-  2022: 3
-  2023: 25
-  2024: 40
-  2025: 90
-  2026: 137
+  2021: 3
+  2022: 17
+  2023: 33
+  2024: 47
+  2025: 100
+  2026: 150
 papers_refereed: 12
 papers_refereed_first_author: 2
 papers_preprints: 3
+updated: '2026-11-16'
