@@ -14,9 +14,9 @@ projects:
     I work on the GCN Circulars archive and its search.
   website: https://gcn.nasa.gov
   stars: 226
-  forks: 61
+  forks: 60
   language: TypeScript
-  updated: '2026-11-13'
+  updated: '2026-11-18'
 - name: NMMA
   repo: nuclear-multimessenger-astronomy/nmma
   role: Developer, real-time light-curve fitting
@@ -24,9 +24,9 @@ projects:
     observations of neutron-star mergers.
   paper: https://doi.org/10.1038/s41467-023-43932-6
   stars: 49
-  forks: 76
+  forks: 77
   language: Python
-  updated: '2026-11-09'
+  updated: '2026-11-22'
 - name: nmma_fitter
   repo: tylerbarna/nmma_fitter
   role: Author
@@ -68,6 +68,6 @@ projects:
   description: Collaborative web platform for time-domain astronomy used by ZTF and
     other surveys.
   stars: 135
-  forks: 111
+  forks: 112
   language: Python
-  updated: '2026-11-16'
+  updated: '2026-11-23'
