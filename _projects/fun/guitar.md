@@ -7,7 +7,4 @@ importance: 1
 category: fun
 ---
 
-Work in Progress!
-
-
 {% include guitarSlideshow.html %}
