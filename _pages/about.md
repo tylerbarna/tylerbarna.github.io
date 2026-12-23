@@ -3,10 +3,31 @@ layout: about
 title: about
 permalink: /
 subtitle: PhD candidate in astrophysics at the University of Minnesota
+seo_title: Tyler Barna | Astrophysics PhD Candidate, University of Minnesota
+same_as: # profiles beyond the ones in _data/socials.yml, for structured data
+  - https://cse.umn.edu/physics/tyler-barna
+# Pages removed in November 2026 that search engines still list
+redirect_from:
+  - /blog/
+  - /news/2022-10_3mt2022/
+  - /news/2022-10_newSite/
+  - /news/2023-10_3mt2023/
+  - /news/2023-12_oralExam/
+  - /news/2024-01_AAS243/
+  - /news/2024-03_numanjiWorkshop/
+  - /news/2024-04_paperAcceptance/
+  - /news/2024-05_DSMMA/
+  - /news/2024-05_HotWiring7/
+  - /news/2025-01_AAS245/
+  - /news/2025-07_paspPaper/
+  - /news/2025-10_astroRob/
+  - /news/2026-04_inafScholar/
+  - /news/2026-06_pepinFellow/
 
 profile:
   align: right
   image: prof_pic.jpg
+  image_size: 1023 / 1024 # width / height in pixels; update when changing the photo
   image_circular: false
   more_info: >
     <p>John T. Tate Hall 201-06</p>

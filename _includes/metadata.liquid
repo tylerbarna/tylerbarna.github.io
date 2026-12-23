@@ -1,0 +1,152 @@
+{% comment %}
+  Overrides al_folio_core's metadata.liquid. The theme marks every page up as the
+  WebSite "Tyler Barna", so sub-pages compete with the home page in searches for
+  that name. Here only the home page is the WebSite and the Person's ProfilePage;
+  every other page is a WebPage that belongs to it.
+
+  Front matter:
+    seo_title         full <title>, for when "page title | name" isn't enough
+    meta_description  description for search engines only (`description` is also
+                      printed on the page by most layouts)
+{% endcomment %}
+{% if site.enable_google_verification %}
+  <meta name="google-site-verification" content="{{ site.google_site_verification }}">
+{% endif %}
+{% if site.enable_bing_verification %}
+  <meta name="msvalidate.01" content="{{ site.bing_site_verification }}">
+{% endif %}
+
+{% capture author_name %}{{ site.first_name }}{% if site.middle_name %} {{ site.middle_name }}{% endif %} {{ site.last_name }}{% endcapture %}
+{% if site.title == 'blank' %}{% assign site_name = author_name %}{% else %}{% assign site_name = site.title %}{% endif %}
+{% assign home_url = '/' | absolute_url %}
+{% assign page_url = page.url | remove: 'index.html' | absolute_url %}
+{% assign is_home = false %}
+{% if page.url == '/' %}{% assign is_home = true %}{% endif %}
+
+{% if page.seo_title %}
+  {% assign meta_title = page.seo_title %}
+{% elsif is_home or page.title == null or page.title == '' or page.title == 'blank' %}
+  {% assign meta_title = site_name %}
+{% else %}
+  {% assign meta_title = page.title | append: ' | ' | append: site_name %}
+{% endif %}
+{% assign meta_description = page.meta_description | default: page.description | default: site.description | strip_html | strip_newlines | strip %}
+
+<!-- Standard metadata -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<title>{{ meta_title | escape }}</title>
+<meta name="author" content="{{ author_name }}">
+<meta name="description" content="{{ meta_description | escape }}">
+{% if page.keywords or site.keywords %}
+  <meta name="keywords" content="{{ page.keywords | default: site.keywords | escape }}">
+{% endif %}
+
+{% assign og_image = page.og_image | default: site.og_image %}
+{% if og_image %}{% assign og_image = og_image | absolute_url %}{% endif %}
+
+{% if site.serve_og_meta %}
+  <!-- Open Graph and Twitter card -->
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:type" content="{% if is_home %}profile{% else %}website{% endif %}">
+  <meta property="og:title" content="{{ meta_title | escape }}">
+  <meta property="og:url" content="{{ page_url }}">
+  <meta property="og:description" content="{{ meta_description | escape }}">
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
+  <meta property="og:locale" content="{{ site.lang }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ meta_title | escape }}">
+  <meta name="twitter:description" content="{{ meta_description | escape }}">
+  {% if og_image %}<meta name="twitter:image" content="{{ og_image }}">{% endif %}
+{% endif %}
+
+{% if site.serve_schema_org %}
+  <!-- Schema.org -->
+  {% assign website_id = home_url | append: '#website' %}
+  {% assign person_id = home_url | append: '#person' %}
+  {% if is_home %}
+    {% assign socials = site.data.socials %}
+    {% assign profiles = '' | split: ',' %}
+    {% if socials.github_username %}
+      {% assign link = 'https://github.com/' | append: socials.github_username %}
+      {% assign profiles = profiles | push: link %}
+    {% endif %}
+    {% if socials.linkedin_username %}
+      {% assign link = 'https://www.linkedin.com/in/' | append: socials.linkedin_username %}
+      {% assign profiles = profiles | push: link %}
+    {% endif %}
+    {% if socials.orcid_id %}
+      {% assign link = 'https://orcid.org/' | append: socials.orcid_id %}
+      {% assign profiles = profiles | push: link %}
+    {% endif %}
+    {% if socials.scholar_userid %}
+      {% assign link = 'https://scholar.google.com/citations?user=' | append: socials.scholar_userid %}
+      {% assign profiles = profiles | push: link %}
+    {% endif %}
+    {% for link in page.same_as %}
+      {% assign profiles = profiles | push: link %}
+    {% endfor %}
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": {{ website_id | jsonify }},
+            "url": {{ home_url | jsonify }},
+            "name": {{ site_name | jsonify }},
+            "description": {{ meta_description | jsonify }},
+            "publisher": { "@id": {{ person_id | jsonify }} }
+          },
+          {
+            "@type": "ProfilePage",
+            "@id": {{ home_url | append: '#webpage' | jsonify }},
+            "url": {{ home_url | jsonify }},
+            "name": {{ meta_title | jsonify }},
+            "isPartOf": { "@id": {{ website_id | jsonify }} },
+            "mainEntity": {
+              "@type": "Person",
+              "@id": {{ person_id | jsonify }},
+              "name": {{ author_name | jsonify }},
+              "givenName": {{ site.first_name | jsonify }},
+              "familyName": {{ site.last_name | jsonify }},
+              "url": {{ home_url | jsonify }},
+              {% if og_image %}"image": {{ og_image | jsonify }},{% endif %}
+              "description": {{ meta_description | jsonify }},
+              "jobTitle": "PhD candidate in astrophysics",
+              "affiliation": {
+                "@type": "CollegeOrUniversity",
+                "name": "University of Minnesota",
+                "url": "https://twin-cities.umn.edu/"
+              },
+              "alumniOf": { "@type": "CollegeOrUniversity", "name": "Rutgers University" },
+              "sameAs": {{ profiles | jsonify }}
+            }
+          }
+        ]
+      }
+    </script>
+  {% else %}
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "url": {{ page_url | jsonify }},
+        "name": {{ meta_title | jsonify }},
+        "description": {{ meta_description | jsonify }},
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": {{ website_id | jsonify }},
+          "url": {{ home_url | jsonify }},
+          "name": {{ site_name | jsonify }}
+        },
+        "author": {
+          "@type": "Person",
+          "@id": {{ person_id | jsonify }},
+          "name": {{ author_name | jsonify }},
+          "url": {{ home_url | jsonify }}
+        }
+      }
+    </script>
+  {% endif %}
+{% endif %}
