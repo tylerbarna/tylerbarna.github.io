@@ -5,15 +5,23 @@ Only live metrics owned by GitHub and PyPI are updated. Hand-written fields
 (name, repo, role, description, website, paper, pypi, and non-empty language)
 are preserved. If GitHub GraphQL is unavailable (e.g. no token), existing
 GraphQL-derived stats in _data/repositories.yml are kept untouched.
+
+Activity counts cover public repositories only. GitHub's own contribution
+calendar mixes in anonymous private counts, so its totals and shading are not
+used; daily counts are rebuilt from the individual public contributions.
 """
 
 import datetime
 import json
 import os
+import statistics
 import sys
+import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import yaml
 
@@ -21,13 +29,39 @@ PATH = Path(__file__).resolve().parent.parent / "_data" / "repositories.yml"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 USER_AGENT = "tylerbarna.com stats sync"
 
-LEVEL_MAP = {
-    "NONE": "0",
-    "FIRST_QUARTILE": "1",
-    "SECOND_QUARTILE": "2",
-    "THIRD_QUARTILE": "3",
-    "FOURTH_QUARTILE": "4",
-}
+ATTEMPTS = 3
+FIRST_YEAR = 2020
+# GitHub files activity under the local date; UTC would push evenings to the next day.
+TIMEZONE = ZoneInfo("America/Chicago")
+
+# One month of activity. Commit contributions come as one node per repository
+# per day, so a month always fits in a single page of 100.
+ACTIVITY_FRAGMENT = """
+fragment activity on ContributionsCollection {
+  commitContributionsByRepository(maxRepositories: 100) {
+    repository { nameWithOwner isPrivate }
+    contributions(first: 100) {
+      pageInfo { hasNextPage }
+      nodes { occurredAt commitCount }
+    }
+  }
+  issueContributions(first: 100) {
+    pageInfo { hasNextPage }
+    nodes { occurredAt issue { repository { isPrivate } } }
+  }
+  pullRequestContributions(first: 100) {
+    pageInfo { hasNextPage }
+    nodes { occurredAt pullRequest { repository { isPrivate } } }
+  }
+  pullRequestReviewContributions(first: 100) {
+    pageInfo { hasNextPage }
+    nodes { occurredAt pullRequestReview { repository { isPrivate } pullRequest { id } } }
+  }
+  repositoryContributions(first: 100) {
+    pageInfo { hasNextPage }
+    nodes { occurredAt repository { isPrivate } }
+  }
+}"""
 
 
 def fetch_json(url: str, *, headers: dict | None = None, payload: dict | None = None):
@@ -39,12 +73,18 @@ def fetch_json(url: str, *, headers: dict | None = None, payload: dict | None = 
         data = json.dumps(payload).encode("utf-8")
         req_headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=req_headers)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        print(f"  {url}: {exc}", file=sys.stderr)
-        return None
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            print(f"  {url}: {exc}", file=sys.stderr)
+            # A 4xx won't fix itself, except 429 (rate limited).
+            if isinstance(exc, urllib.error.HTTPError) and exc.code < 500 and exc.code != 429:
+                return None
+        if attempt < ATTEMPTS - 1:
+            time.sleep(5 * (attempt + 1))
+    return None
 
 
 def github_headers() -> dict:
@@ -54,55 +94,114 @@ def github_headers() -> dict:
     return headers
 
 
-def fetch_graphql(username: str, repos: list[str]) -> dict | None:
-    if not TOKEN:
-        print("  No GITHUB_TOKEN/GH_TOKEN set; skipping GraphQL activity sync.", file=sys.stderr)
-        return None
-
-    current_year = datetime.datetime.now(datetime.timezone.utc).year
-    years = list(range(2020, current_year + 1))
-
-    pr_aliases = "\n".join(
-        f'  pr_{i}: search(query: "author:{username} type:pr is:merged repo:{repo}", type: ISSUE, first: 1) {{ issueCount }}'
-        for i, repo in enumerate(repos)
-    )
-    year_aliases = "\n".join(
-        f'    y{y}: contributionsCollection(from: "{y}-01-01T00:00:00Z", to: "{y}-12-31T23:59:59Z") {{'
-        f' contributionCalendar {{ totalContributions }} }}'
-        for y in years
-    )
-
-    query = f"""{{
-  allMerged: search(query: "author:{username} type:pr is:merged is:public", type: ISSUE, first: 1) {{ issueCount }}
-{pr_aliases}
-  user(login: "{username}") {{
-    contributionsCollection {{
-      totalPullRequestReviewContributions
-      contributionCalendar {{
-        totalContributions
-        weeks {{
-          contributionDays {{
-            date
-            contributionCount
-            contributionLevel
-          }}
-        }}
-      }}
-      commitContributionsByRepository(maxRepositories: 50) {{
-        repository {{ nameWithOwner }}
-        contributions {{ totalCount }}
-      }}
-    }}
-{year_aliases}
-  }}
-}}"""
-
+def run_graphql(query: str) -> dict | None:
     res = fetch_json("https://api.github.com/graphql", headers=github_headers(), payload={"query": query})
     if not res or "errors" in res or not res.get("data"):
         if res and "errors" in res:
             print(f"  GraphQL errors: {res['errors']}", file=sys.stderr)
         return None
     return res["data"]
+
+
+def fetch_summary(username: str, repos: list[str]) -> dict | None:
+    """Merged-PR counts, plus the dates GitHub's 53-week calendar covers."""
+    pr_aliases = "\n".join(
+        f'  pr_{i}: search(query: "author:{username} type:pr is:merged is:public repo:{repo}", type: ISSUE, first: 1) {{ issueCount }}'
+        for i, repo in enumerate(repos)
+    )
+    return run_graphql(f"""{{
+  allMerged: search(query: "author:{username} type:pr is:merged is:public", type: ISSUE, first: 1) {{ issueCount }}
+{pr_aliases}
+  user(login: "{username}") {{
+    contributionsCollection {{
+      contributionCalendar {{ weeks {{ contributionDays {{ date }} }} }}
+    }}
+  }}
+}}""")
+
+
+def local_date(timestamp: str) -> str:
+    moment = datetime.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    return moment.astimezone(TIMEZONE).date().isoformat()
+
+
+def fetch_public_activity(username: str) -> tuple[Counter, Counter, Counter] | None:
+    """Count public contributions per day since FIRST_YEAR.
+
+    Returns (all contributions by date, reviews by date, commits by (repo, date)),
+    or None if any part is missing, so that partial counts are never published.
+    """
+    today = datetime.datetime.now(TIMEZONE).date()
+    one_day = datetime.timedelta(days=1)
+    daily, reviews, commits = Counter(), Counter(), Counter()
+    reviewed_prs = set()
+
+    for year in range(FIRST_YEAR, today.year + 1):
+        # Ask for a day either side of each month, then keep only the month's own
+        # days, so nothing near midnight on a month boundary is lost or repeated.
+        aliases = []
+        for m in range(1, (today.month if year == today.year else 12) + 1):
+            start = datetime.date(year, m, 1) - one_day
+            end = datetime.date(year + m // 12, m % 12 + 1, 1)
+            aliases.append(
+                f'    m{m:02}: contributionsCollection(from: "{start}T00:00:00Z", to: "{end}T23:59:59Z") {{ ...activity }}'
+            )
+        fields = "\n".join(aliases)
+        data = run_graphql(f'{{\n  user(login: "{username}") {{\n{fields}\n  }}\n}}{ACTIVITY_FRAGMENT}')
+        if not data or not data.get("user"):
+            return None
+
+        for alias, month in data["user"].items():
+            prefix = f"{year}-{alias[1:]}-"
+            by_repo = month["commitContributionsByRepository"]
+            others = {
+                "issue": month["issueContributions"],
+                "pullRequest": month["pullRequestContributions"],
+                "pullRequestReview": month["pullRequestReviewContributions"],
+                "repository": month["repositoryContributions"],
+            }
+            pages = [r["contributions"] for r in by_repo] + list(others.values())
+            if len(by_repo) >= 100 or any(page["pageInfo"]["hasNextPage"] for page in pages):
+                print(f"  Too much activity in one month of {year}; keeping old counts.", file=sys.stderr)
+                return None
+
+            for item in by_repo:
+                if item["repository"]["isPrivate"]:
+                    continue
+                repo = item["repository"]["nameWithOwner"].lower()
+                for node in item["contributions"]["nodes"]:
+                    day = local_date(node["occurredAt"])
+                    if not day.startswith(prefix):
+                        continue
+                    daily[day] += node["commitCount"]
+                    commits[repo, day] += node["commitCount"]
+
+            for kind, page in others.items():
+                for node in page["nodes"]:
+                    subject = node[kind]
+                    repo = subject if kind == "repository" else subject["repository"]
+                    if repo["isPrivate"]:
+                        continue
+                    day = local_date(node["occurredAt"])
+                    if not day.startswith(prefix):
+                        continue
+                    if kind == "pullRequestReview":
+                        # Like GitHub, count a pull request once however often it was reviewed.
+                        pr_id = subject["pullRequest"]["id"]
+                        if pr_id in reviewed_prs:
+                            continue
+                        reviewed_prs.add(pr_id)
+                        reviews[day] += 1
+                    daily[day] += 1
+
+    return daily, reviews, commits
+
+
+def heatmap_levels(counts: list[int]) -> list[int]:
+    """Shade each day 0-4: 0 for no activity, else its quartile among active days."""
+    active = [c for c in counts if c]
+    cutoffs = statistics.quantiles(active, n=4) if len(active) > 1 else []
+    return [1 + sum(c > q for q in cutoffs) if c else 0 for c in counts]
 
 
 def main() -> int:
@@ -139,76 +238,61 @@ def main() -> int:
     if user_info and "public_repos" in user_info:
         profile["public_repos"] = int(user_info["public_repos"])
 
-    # 3. Single GraphQL activity & per-repo contribution sync
-    gql = fetch_graphql(username, [p["repo"] for p in projects])
-    if gql:
-        user_data = gql.get("user") or {}
-        cc = user_data.get("contributionsCollection") or {}
-        cal = cc.get("contributionCalendar") or {}
+    # 3. Merged PRs and public activity
+    repos = [p["repo"] for p in projects]
+    if not TOKEN:
+        print("  No GITHUB_TOKEN/GH_TOKEN set; skipping GraphQL activity sync.", file=sys.stderr)
+    summary = fetch_summary(username, repos) if TOKEN else None
+    activity = fetch_public_activity(username) if summary else None
 
-        if gql.get("allMerged"):
-            profile["merged_prs"] = int(gql["allMerged"]["issueCount"])
-        if "totalContributions" in cal:
-            profile["contributions_12m"] = int(cal["totalContributions"])
-        if "totalPullRequestReviewContributions" in cc:
-            profile["reviews_12m"] = int(cc["totalPullRequestReviewContributions"])
+    if summary:
+        profile["merged_prs"] = int(summary["allMerged"]["issueCount"])
+        for i, project in enumerate(projects):
+            merged_n = int(summary[f"pr_{i}"]["issueCount"])
+            if merged_n > 0:
+                project["merged_prs"] = merged_n
+            else:
+                project.pop("merged_prs", None)
 
-        current_year = datetime.datetime.now(datetime.timezone.utc).year
-        by_year = {}
-        started = False
-        for y in range(2020, current_year + 1):
-            y_data = user_data.get(f"y{y}")
-            if not y_data:
-                continue
-            total = int(y_data["contributionCalendar"]["totalContributions"])
-            if total > 0 or started:
-                started = True
-                by_year[y] = total
+    if summary and activity:
+        daily, reviews, commits = activity
+        weeks = [
+            [d["date"] for d in w["contributionDays"]]
+            for w in summary["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
+        ]
+        days = [day for week in weeks for day in week]
+
+        profile["contributions_12m"] = sum(daily[d] for d in days)
+        profile["reviews_12m"] = sum(reviews[d] for d in days)
+
+        by_year = Counter()
+        for day, n in daily.items():
+            by_year[int(day[:4])] += n
         if by_year:
-            profile["contributions_by_year"] = by_year
+            last_year = datetime.datetime.now(TIMEZONE).year
+            profile["contributions_by_year"] = {y: by_year[y] for y in range(min(by_year), last_year + 1)}
 
-        weeks = cal.get("weeks") or []
-        if weeks and weeks[0].get("contributionDays"):
-            start_date = weeks[0]["contributionDays"][0]["date"]
-            levels_str = ";".join(
-                "".join(LEVEL_MAP.get(d["contributionLevel"], "0") for d in w["contributionDays"])
-                for w in weeks
-            )
-            counts_str = ";".join(
-                ",".join(str(int(d["contributionCount"])) for d in w["contributionDays"])
-                for w in weeks
-            )
-            profile["calendar"] = {
-                "start": start_date,
-                "levels": levels_str,
-                "counts": counts_str,
-            }
-
-        commits_by_repo = {
-            item["repository"]["nameWithOwner"].lower(): int(item["contributions"]["totalCount"])
-            for item in cc.get("commitContributionsByRepository", [])
-            if item.get("repository")
+        level = dict(zip(days, heatmap_levels([daily[d] for d in days])))
+        profile["calendar"] = {
+            "start": days[0],
+            "levels": ";".join("".join(str(level[d]) for d in week) for week in weeks),
+            "counts": ";".join(",".join(str(daily[d]) for d in week) for week in weeks),
         }
 
-        for i, project in enumerate(projects):
-            pr_node = gql.get(f"pr_{i}")
-            if pr_node is not None:
-                merged_n = int(pr_node["issueCount"])
-                if merged_n > 0:
-                    project["merged_prs"] = merged_n
-                else:
-                    project.pop("merged_prs", None)
-
-            commits_n = commits_by_repo.get(project["repo"].lower(), 0)
+        for project in projects:
+            commits_n = sum(commits[project["repo"].lower(), d] for d in days)
             if commits_n > 0:
                 project["commits_12m"] = commits_n
             else:
                 project.pop("commits_12m", None)
 
         print(
-            f"  profile/{username}: {profile.get('merged_prs')} merged PRs, "
-            f"{profile.get('contributions_12m')} contributions (12m)"
+            f"  profile/{username}: {profile['merged_prs']} merged PRs, "
+            f"{profile['contributions_12m']} public contributions (12m)"
         )
+    else:
+        # Shown on the workflow run's page, so stale numbers don't go unnoticed.
+        print("::warning::GitHub activity was not updated; the software page keeps its previous counts.")
 
     new = header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
     if new != text:

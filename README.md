@@ -10,7 +10,7 @@ theme's own documentation is in [`docs/`](docs/).
 | ---------------------------------------- | ------------------ | -------------------------------------- | ------------------------------------------------------------------------------- |
 | Publications (`_bibliography/papers.bib`) | NASA ADS           | Mondays                                | [`bin/sync_publications.py`](bin/sync_publications.py)                          |
 | Citation metrics (`_data/metrics.yml`)   | NASA ADS           | Mondays                                | same script                                                                     |
-| Software stars (`_data/repositories.yml`) | GitHub API         | Mondays                                | [`bin/sync_github_stats.py`](bin/sync_github_stats.py)                          |
+| Software stats, public activity only (`_data/repositories.yml`) | GitHub API         | Mondays                                | [`bin/sync_github_stats.py`](bin/sync_github_stats.py)                          |
 | Deploy                                   | this repo          | every push to `main`, and after a sync | [`deploy.yml`](.github/workflows/deploy.yml)                                    |
 | Outbound link check                      | the deployed site  | 1st of each month; opens an issue      | [`link-check.yml`](.github/workflows/link-check.yml)                            |
 
