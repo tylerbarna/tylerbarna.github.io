@@ -3,7 +3,7 @@ refereed_citations: 300
 h_index: 9
 g_index: 16
 i10_index: 9
-total_reads: 5073
+total_reads: 5079
 citations_by_year:
   2020: 1
   2021: 3
@@ -15,4 +15,4 @@ citations_by_year:
 papers_refereed: 12
 papers_refereed_first_author: 2
 papers_preprints: 3
-updated: '2026-12-21'
+updated: '2026-12-28'
